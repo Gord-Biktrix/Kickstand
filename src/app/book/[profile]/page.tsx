@@ -42,7 +42,7 @@ export default async function ProfileBookingPage({ params, searchParams }: { par
                 {(hostsByType.get(t.id)?.length ?? 0) > 0 && <div className="mb-3"><HostFaces hosts={hostsByType.get(t.id)!} size={40} /></div>}
                 <div className="text-lg font-semibold">{t.name}</div>
                 <div className="mt-1 text-sm text-muted">{datesLabel(t) ? `${datesLabel(t)} · ` : ""}{t.durationMin} min · {LOCATION_LABEL[t.location as BookingLocation]}</div>
-                {t.description && <p className="mt-2 text-sm">{t.description}</p>}
+                {t.description && <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm">{t.description}</p>}
               </Link>
             </li>
           ))}

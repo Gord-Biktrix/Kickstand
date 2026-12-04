@@ -29,7 +29,7 @@ export function BookingInfo({ brand, title, durationMin, location, description, 
       <p className="flex items-center gap-2 text-sm text-muted"><ClockIcon /> {durationMin} min</p>
       <p className="flex items-center gap-2 text-sm text-muted"><PlaceIcon /> {location}</p>
       {extra}
-      {description && <p className="pt-2 text-sm">{description}</p>}
+      {description && <p className="whitespace-pre-line pt-2 text-sm">{description}</p>}
     </div>
   );
 }

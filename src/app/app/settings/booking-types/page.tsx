@@ -312,7 +312,7 @@ function EditorPanel({ t, online, storeHours, profileSlug, close, people, dirSto
                 <summary className="cursor-pointer font-semibold">More options</summary>
                 <div className="mt-3 space-y-3">
                   <fieldset disabled={locked} className="space-y-3">
-                  <Field label="Description" htmlFor="ed_desc" hint="Shown to customers on the booking page."><textarea id="ed_desc" name="description" defaultValue={t?.description} rows={2} className="input" /></Field>
+                  <Field label="Description" htmlFor="ed_desc" hint="Shown to customers on the booking page. Line breaks are kept."><textarea id="ed_desc" name="description" defaultValue={t?.description} rows={6} maxLength={500} className="input" /></Field>
                   <Field label="Who can book" htmlFor="ed_access">
                     <select id="ed_access" name="access" defaultValue={t?.access ?? "public"} className="input">
                       {(["public", "invite"] as const).map((a) => <option key={a} value={a}>{ACCESS_LABEL[a]}</option>)}
