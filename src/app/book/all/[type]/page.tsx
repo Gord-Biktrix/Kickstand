@@ -41,8 +41,8 @@ export default async function DirectoryPage({ params, searchParams }: { params: 
 
   return (
     <div className="@container overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <div className="grid @3xl:min-h-[540px] @3xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
-        <div className="border-b border-border p-6 @3xl:border-b-0 @3xl:border-r">
+      <div className="grid @4xl:min-h-[540px] @4xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
+        <div className="border-b border-border p-4 @bk:px-6 @bk:py-5 @4xl:border-b-0 @4xl:border-r @4xl:p-6">
           <BookingInfo
             brand="Biktrix showrooms"
             title={dir.type.name}

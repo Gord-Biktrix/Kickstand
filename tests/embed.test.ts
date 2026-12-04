@@ -9,6 +9,12 @@ describe("embed snippets", () => {
     expect(INLINE_PLACEHOLDER).toContain("Loading available times");
   });
 
+  it("inline code has nothing Shopify rejects in a template, and carries the outline's version", () => {
+    const s = embedSnippet({ ...base, how: "inline" });
+    for (const bad of ["{{", "}}", "{%", "%}"]) expect(s).not.toContain(bad);
+    expect(s).toContain('class="bkx-sk bkx-pad" data-v="');
+  });
+
   it("whole store leaves out data-type", () => {
     expect(embedSnippet({ ...base, type: null, how: "inline" })).not.toContain("data-type");
     expect(embedSnippet({ ...base, type: null, how: "link" })).toContain('href="https://k.example/book/vancouver"');

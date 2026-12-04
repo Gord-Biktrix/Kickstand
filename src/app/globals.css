@@ -46,6 +46,8 @@
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  /* Booking card: from this width the calendar and the times sit side by side (see booking-calendar-picker.tsx). */
+  --container-bk: 32.5rem;
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
   --font-condensed: var(--font-barlow-condensed);

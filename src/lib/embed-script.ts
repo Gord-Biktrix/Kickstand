@@ -1,4 +1,4 @@
-import { EMBED_SKELETON } from "./booking-skeleton-html";
+import { EMBED_SKELETON, SKELETON_VERSION } from "./booking-skeleton-html";
 
 /** The /embed.js source (see src/app/embed.js/route.ts for the three ways to use it). */
 export function embedScript(origin: string): string {
@@ -6,6 +6,7 @@ export function embedScript(origin: string): string {
   if(window.BiktrixBooking)return;
   var ORIGIN=${JSON.stringify(origin)};
   var SK=${JSON.stringify(EMBED_SKELETON)};
+  var SKV=${JSON.stringify(SKELETON_VERSION)};
   function clean(v){return (v||"").replace(/[^a-z0-9-]/gi,"");}
   function url(store,type,pre){
     var u=ORIGIN+"/book/"+clean(store)+(clean(type)?"/"+clean(type):"");
@@ -42,15 +43,16 @@ export function embedScript(origin: string): string {
     f.addEventListener("load",show);
     f._bkShow=show;
   }
-  // Inline: the card-shaped outline holds the space (from the embed code itself, or added here for older embed
-  // codes); the frame loads hidden at the outline's height and takes its place once the calendar is ready, so
+  // Inline: the card-shaped outline holds the space (from the embed code itself, or added here when the code
+  // has none or an older one); the frame loads hidden at the outline's height and takes its place once the calendar is ready, so
   // the page around it doesn't move.
   function mount(el){
     if(el.getAttribute("data-biktrix-mounted"))return;
     var store=clean(el.getAttribute("data-biktrix-booking"));
     if(!store)return;
+    // An outline pasted with an older embed code has the old layout's heights: swap it for the current one.
     var ph=el.querySelector(".bkx-sk");
-    if(!ph){el.innerHTML=SK;ph=el.querySelector(".bkx-sk");}
+    if(!ph||ph.getAttribute("data-v")!==SKV){el.innerHTML=SK;ph=el.querySelector(".bkx-sk");}
     el.style.minHeight="";
     if(getComputedStyle(el).position==="static")el.style.position="relative";
     var h=ph.offsetHeight||620;

@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
 import { formatLongDateFromLocal } from "@/lib/time";
 
 /** A day's open times with their labels already formatted on the server (see BookingCalendar). */
 export type PickerDay = { date: string; slots: { time: string; label: string }[] };
 
 /**
- * The Calendly-style picker: a panel about the appointment on the left, a month calendar with the open days
- * highlighted in the middle, and the chosen day's times on the right; one column on a phone. Pure server
+ * The Calendly-style picker: a panel about the appointment, a month calendar with the open days highlighted,
+ * and the chosen day's times (see the layout note in the markup for how they sit at each width).
  * The month, day and time live in the URL (?month=&date=&time=) so links and the no-JavaScript page work, but
  * with JavaScript a click changes them right here and just rewrites the URL: every day's times are already on
  * the page, so asking the server again on each click only added lag. "Next" (adds &confirm=1) is a real
@@ -73,77 +73,115 @@ export function BookingCalendarPicker({
   const canPrev = !!first && prevMonth >= first.slice(0, 7);
   const canNext = !!last && nextMonth <= last.slice(0, 7);
   const cells = monthCells(shown);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  const dayLabel = selected ? formatLongDateFromLocal(selected.date) : "";
+  const pickedSlot = selected?.slots.find((s) => s.time === time);
+  const nextHref = selected && pickedSlot ? href({ month: shown, date: selected.date, time: pickedSlot.time, confirm: "1" }) : "";
+  const tint = `color-mix(in srgb, ${accent} 14%, white)`;
 
   return (
-    // Columns follow the width of the card, not the window (container queries), so the calendar also lays out
-    // properly inside a narrower staff page: three columns only when there is room for them.
+    // Laid out by the width of the card, not the window (container queries), so it also fits a narrower staff
+    // page or a column of the website. Wide (@4xl): about | calendar | times. Medium (@bk): about as a strip
+    // across the top, then calendar | times. Narrow: stacked, with the times right under the picked week.
     <div className="@container overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      {/* The info column stays put whether or not a day is picked (no jump): the times join as a third column when
-          there's room, else they sit under the calendar in the same column. */}
-      <div className={`grid @3xl:min-h-[540px] @3xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)] ${selected ? "@4xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_220px]" : ""}`}>
-        <div className="border-b border-border p-6 @3xl:row-span-2 @3xl:border-b-0 @3xl:border-r @4xl:row-span-1">{info}</div>
+      <div className={`grid @4xl:min-h-[540px] ${selected ? "@bk:grid-cols-[minmax(0,1fr)_200px] @4xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_220px]" : "@4xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]"}`}>
+        <div className="border-b border-border p-4 @bk:col-span-full @bk:px-6 @bk:py-5 @4xl:col-span-1 @4xl:border-b-0 @4xl:border-r @4xl:p-6">{info}</div>
 
-        <div className="p-6">
+        <div className="p-4 @bk:p-5 @4xl:p-6">
           <h2 className="text-lg font-semibold">Select a date &amp; time</h2>
           {!days.length ? (
             <p className="mt-4 text-sm text-muted">No times are open right now. Please check back soon.</p>
           ) : (
             <>
-              <div className="mt-4 flex items-center justify-center gap-6">
-                {canPrev ? <a href={href({ month: prevMonth })} onClick={go({ month: prevMonth })} aria-label="Previous month" className="rounded-full p-2 hover:bg-background">‹</a> : <span className="p-2 text-muted opacity-40" aria-hidden="true">‹</span>}
+              <div className="mt-2 flex items-center justify-center gap-4">
+                {canPrev ? <a href={href({ month: prevMonth })} onClick={go({ month: prevMonth })} aria-label="Previous month" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-background">‹</a> : <span className="flex h-10 w-10 items-center justify-center text-muted opacity-40" aria-hidden="true">‹</span>}
                 <span className="min-w-36 text-center font-medium">{monthLabel(shown)}</span>
-                {canNext ? <a href={href({ month: nextMonth })} onClick={go({ month: nextMonth })} aria-label="Next month" className="rounded-full p-2 hover:bg-background">›</a> : <span className="p-2 text-muted opacity-40" aria-hidden="true">›</span>}
+                {canNext ? <a href={href({ month: nextMonth })} onClick={go({ month: nextMonth })} aria-label="Next month" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-background">›</a> : <span className="flex h-10 w-10 items-center justify-center text-muted opacity-40" aria-hidden="true">›</span>}
               </div>
-              <div className="mx-auto mt-3 grid max-w-sm grid-cols-7 gap-y-2 text-center text-sm" role="grid" aria-label={monthLabel(shown)}>
-                {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d) => <div key={d} className="text-[11px] font-medium text-muted">{d}</div>)}
-                {cells.map((c, i) => {
-                  if (!c) return <div key={`e${i}`} />;
-                  const day = open.get(c);
-                  const isSel = c === picked;
-                  const n = Number(c.slice(8));
-                  if (!day) return <div key={c} className="mx-auto flex h-10 w-10 items-center justify-center text-muted/60">{n}</div>;
-                  return (
-                    <a
-                      key={c}
-                      href={href({ month: shown, date: c })}
-                      onClick={go({ month: shown, date: c })}
-                      aria-label={`${formatLongDateFromLocal(c)}, ${day.slots.length} times`}
-                      aria-current={isSel ? "date" : undefined}
-                      className="group relative mx-auto flex h-10 w-10 items-center justify-center rounded-full font-semibold"
-                      style={{ color: isSel ? "#fff" : accent }}
-                    >
-                      <Wheel accent={accent} selected={isSel} />
-                      <span className="relative">{n}</span>
-                    </a>
-                  );
-                })}
+              <div className="mx-auto mt-2 max-w-sm text-center text-sm" role="group" aria-label={monthLabel(shown)}>
+                <div className="grid grid-cols-7" aria-hidden="true">
+                  {["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d) => <div key={d} className="text-[11px] font-medium text-muted">{d}</div>)}
+                </div>
+                {weeks.map((week, w) => (
+                  <Fragment key={w}>
+                    <div className="mt-1.5 grid grid-cols-7">
+                      {week.map((c, i) => {
+                        if (!c) return <div key={`e${i}`} />;
+                        const day = open.get(c);
+                        const isSel = c === picked;
+                        const n = Number(c.slice(8));
+                        // Closed days: plain grey number. Open days: a light tint of the type's colour; the picked day: solid.
+                        if (!day) return <div key={c} className="mx-auto flex h-10 w-10 items-center justify-center text-muted/70">{n}</div>;
+                        return (
+                          <a
+                            key={c}
+                            href={href({ month: shown, date: c })}
+                            onClick={go({ month: shown, date: c })}
+                            aria-label={`${formatLongDateFromLocal(c)}, ${day.slots.length} times`}
+                            aria-current={isSel ? "date" : undefined}
+                            className="mx-auto flex h-10 w-10 items-center justify-center rounded-full font-semibold transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2"
+                            style={isSel ? { background: accent, color: "#fff", outlineColor: accent } : { background: tint, color: accent, outlineColor: accent }}
+                          >
+                            {n}
+                          </a>
+                        );
+                      })}
+                    </div>
+                    {/* Narrow card only: the picked day's times open right under its week, so nobody scrolls past the calendar to find them. */}
+                    {selected && week.includes(selected.date) && (
+                      <div className="mt-2 rounded-xl border border-border bg-neutral-50 p-3 text-left @bk:hidden">
+                        <p className="mb-2 text-sm font-semibold">{dayLabel}</p>
+                        <ul className="grid grid-cols-3 gap-2" aria-label="Available times">
+                          {selected.slots.map((s) => (
+                            <li key={s.time}>
+                              <a
+                                href={href({ month: shown, date: selected.date, time: s.time })}
+                                onClick={go({ month: shown, date: selected.date, time: s.time })}
+                                aria-current={s.time === time ? "true" : undefined}
+                                className="flex h-11 items-center justify-center whitespace-nowrap rounded-lg border bg-card text-sm font-semibold"
+                                style={s.time === time ? { background: "#475569", borderColor: "#475569", color: "#fff" } : { borderColor: accent, color: accent }}
+                              >
+                                {s.label}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                        {pickedSlot && <Link href={nextHref} className="mt-2 flex h-12 items-center justify-center rounded-lg text-base font-semibold text-white" style={{ background: accent }}>Next: {pickedSlot.label}</Link>}
+                      </div>
+                    )}
+                  </Fragment>
+                ))}
               </div>
             </>
           )}
-          <div className="mt-6 text-xs text-muted">{typeof zone === "string" ? <p>Times are shown in {zone}.</p> : zone}</div>
+          <div className="mt-4 text-xs text-muted">{typeof zone === "string" ? <p>Times are shown in {zone}.</p> : zone}</div>
         </div>
 
+        {/* Medium and wide: the times beside the calendar, exactly as tall as it, scrolling inside. */}
         {selected && (
-          <div className="border-t border-border p-6 @3xl:col-start-2 @4xl:col-start-3 @4xl:row-start-1 @4xl:border-l @4xl:border-t-0">
-            <p className="mb-3 font-medium">{formatLongDateFromLocal(selected.date)}</p>
-            <ul className="max-h-[420px] space-y-2 overflow-y-auto pr-1" aria-label="Available times">
-              {selected.slots.map((s) => (
-                <li key={s.time}>
-                  {s.time === time ? (
-                    <div className="flex">
-                      <span className="flex h-11 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold text-white" style={{ background: "#475569" }}>{s.label}</span>
-                      <div className="slot-next">
-                        <Link href={href({ month: shown, date: selected.date, time: s.time, confirm: "1" })} className="flex h-11 w-full items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold text-white" style={{ background: accent }}>Next</Link>
+          <div className="relative hidden border-l border-border @bk:block">
+            <div className="absolute inset-0 flex flex-col p-5 pr-3 @4xl:p-6 @4xl:pr-4">
+              <p className="mb-3 font-medium">{dayLabel}</p>
+              <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-2" aria-label="Available times">
+                {selected.slots.map((s) => (
+                  <li key={s.time}>
+                    {s.time === time ? (
+                      <div className="flex">
+                        <span className="flex h-11 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold text-white" style={{ background: "#475569" }}>{s.label}</span>
+                        <div className="slot-next">
+                          <Link href={nextHref} className="flex h-11 w-full items-center justify-center whitespace-nowrap rounded-lg text-sm font-semibold text-white" style={{ background: accent }}>Next</Link>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <a href={href({ month: shown, date: selected.date, time: s.time })} onClick={go({ month: shown, date: selected.date, time: s.time })} className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold hover:border-2" style={{ borderColor: accent, color: accent }}>
-                      {s.label}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    ) : (
+                      <a href={href({ month: shown, date: selected.date, time: s.time })} onClick={go({ month: shown, date: selected.date, time: s.time })} className="flex h-11 items-center justify-center rounded-lg border text-sm font-semibold hover:border-2" style={{ borderColor: accent, color: accent }}>
+                        {s.label}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
       </div>
@@ -172,8 +210,9 @@ export function monthCells(ym: string): (string | null)[] {
 
 
 /**
- * An open day drawn as a bike wheel (tyre, spokes, hub) in the booking type's colour; the date sits in the
- * hub. The chosen day is the same wheel filled in. Spokes turn a little on hover, unless motion is reduced.
+ * A bike wheel (tyre, spokes, hub) in an accent colour with room for a label in the hub; filled in when
+ * selected. Spokes turn a little on hover, unless motion is reduced. Used by the workshop ticket screen (the
+ * booking calendar's dates used to be wheels too; they are plain tinted circles now).
  */
 export function Wheel({ accent, selected }: { accent: string; selected: boolean }) {
   // A bike wheel side-on: thin black tyre, a fine rim, spokes running in to the hub, and the hub (in the type's
