@@ -48,6 +48,8 @@ export default async function ManageBookingPage({ params, searchParams }: { para
     return (
       <div className="mx-auto max-w-3xl space-y-4">
         {!inPerson && <ZoneAuto storeTz={showroom.timezone} />}
+        {/* Read by the embed's frame script (src/lib/frame-sizer.ts) for "biktrix-booking:booked" on biktrix.ca. */}
+        <span hidden data-booked-contact="" data-email={booking.customerEmail ?? ""} data-phone={booking.customerPhone ?? ""} />
         <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
           <RideBanner accent={accent} />
           <div className={`grid gap-8 p-6 sm:p-8 ${remote ? "md:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
