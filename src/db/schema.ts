@@ -468,6 +468,8 @@ export const bookings = pgTable(
     customerNote: text("customer_note").notNull().default(""),
     /** ISO code from the website embed (data-country), sent to Klaviyo as the profile country. */
     country: text("country"),
+    /** The bike the visitor was looking at, from the website embed (data-bike), e.g. a test ride's model and size. */
+    bike: text("bike"),
     /** The booking form's questions as asked, with the customer's answers: [{ question, answer }]. */
     answers: jsonb("answers").notNull().default([]),
     /** The booking's message in the store's Slack channel (bot posting), so later changes reply in its thread. */

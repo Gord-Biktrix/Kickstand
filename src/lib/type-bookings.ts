@@ -5,6 +5,7 @@
  * "Cancelled"); the flow in Klaviyo owns the wording and channel, as for pickups.
  */
 import { countryCode, countryName } from "./country";
+import { cleanBike } from "./bike";
 import { and, asc, between, desc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import { bookingSlackMessage, bookingThreadReply, getSlackBot, postSlack, type BookingSlackPing } from "./slack";
 import { collectAnswers, readAnswers, readQuestions } from "./booking-questions";
@@ -92,6 +93,8 @@ export async function createTypeBooking(
     lsCustomerId?: string | null; lsSerializedId?: string | null;
     /** From the website embed (data-country): an ISO code, anything else is ignored. */
     country?: string | null;
+    /** From the website embed (data-bike): the bike the visitor was looking at (src/lib/bike.ts). */
+    bike?: string | null;
   },
 ): Promise<{ booking: Booking; token: string }> {
   const { showroom, type } = args;
@@ -121,6 +124,7 @@ export async function createTypeBooking(
         smsConsent: details.smsConsent,
         customerNote: details.note,
         country: countryCode(args.country),
+        bike: cleanBike(args.bike),
         answers,
         tokenHash: hashToken(token),
         tokenEnc: encryptToken(token),
@@ -194,7 +198,7 @@ async function pingSlack(db: Db, showroom: ShowroomCtx, type: BookingType, b: Bo
   const when = `${formatLongDate(b.startsAt, tz)}, ${formatTime(b.startsAt, tz)}–${formatTime(b.endsAt, tz)}`;
   const previous = typeof extra?.previous_display === "string" ? extra.previous_display : undefined;
   const url = `${baseUrl()}/app/bookings/${b.id}`;
-  const ping = { store: showroom.name, type: type.name, when, customer: b.customerName, phone: b.customerPhone, email: b.customerEmail, answers: readAnswers(b.answers), note: b.customerNote, url };
+  const ping = { store: showroom.name, type: type.name, when, customer: b.customerName, phone: b.customerPhone, email: b.customerEmail, bike: b.bike, answers: readAnswers(b.answers), note: b.customerNote, url };
 
   const bot = getSlackBot();
   const channel = showroom.settings.slack_channel_id;
@@ -238,6 +242,8 @@ export function bookingProperties(showroom: ShowroomCtx, type: BookingType, b: B
     starts_at: b.startsAt.toISOString(),
     duration_min: type.durationMin,
     customer_note: b.customerNote,
+    // The bike the visitor was looking at on the website ("" when none).
+    bike: b.bike ?? "",
     // The booking form's answers: a list for flows that loop, and one line per answer for plain templates.
     answers: readAnswers(b.answers),
     answers_text: answersText(b),
@@ -431,6 +437,7 @@ function workorderNote(showroom: ShowroomCtx, type: BookingType, b: Booking): st
     `${type.name.toUpperCase()} · booked in Kickstand`,
     b.status === "cancelled" ? "" : `CUSTOMER BOOKED: ${when}`,
     ...readAnswers(b.answers).map((a) => `${a.question} ${a.answer}`),
+    b.bike ? `Bike: ${b.bike}` : "",
     b.customerNote ? `Customer says: ${b.customerNote}` : "",
     [b.customerName, b.customerPhone, b.customerEmail].filter(Boolean).join(" · "),
     `Manage: ${bookingUrls(b).manage_url}`,

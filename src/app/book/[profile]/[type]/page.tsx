@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { countryCode } from "@/lib/country";
+import { cleanBike } from "@/lib/bike";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -49,8 +50,8 @@ export default async function BookTypePage({ params, searchParams }: { params: P
   const time = sp(q.time);
   const month = sp(q.month);
   const slot = date && time ? days.find((d) => d.date === date)?.slots.find((s) => s.time === time) : undefined;
-  // Details passed in by a share link or the website embed (data-name / data-email / data-phone) fill the form.
-  const prefill = { name: sp(q.name)?.slice(0, 200), email: sp(q.email)?.slice(0, 200), phone: sp(q.phone)?.slice(0, 40), country: countryCode(sp(q.country)) ?? undefined, tz: tz === storeTz ? undefined : tz };
+  // Details passed in by a share link or the website embed (data-name / data-email / data-phone / data-bike) fill the form.
+  const prefill = { name: sp(q.name)?.slice(0, 200), email: sp(q.email)?.slice(0, 200), phone: sp(q.phone)?.slice(0, 40), country: countryCode(sp(q.country)) ?? undefined, bike: cleanBike(sp(q.bike)) ?? undefined, tz: tz === storeTz ? undefined : tz };
   // Came from the all-showrooms directory: keep "← All showrooms" on every step.
   const fromDirectory = sp(q.dir) === "1" && type.inDirectory;
   const prefillQuery = new URLSearchParams(Object.entries({ ...prefill, dir: fromDirectory ? "1" : undefined }).filter((e): e is [string, string] => !!e[1])).toString();
@@ -94,12 +95,14 @@ export default async function BookTypePage({ params, searchParams }: { params: P
           <div className="p-6">
             <Link href={`${base}${join}month=${date!.slice(0, 7)}&date=${date}&time=${time}`} className="text-sm text-accent underline">← Back</Link>
             <h2 className="mt-2 text-lg font-semibold">Enter details</h2>
+            {prefill.bike && <p className="mt-1 text-sm text-muted">Bike: {prefill.bike}</p>}
             <form action={bookTypeAction.bind(null, showroom.slug, type.slug)} className="mt-4 max-w-md space-y-3">
               <input type="hidden" name="starts_at" value={slot.startsAt.toISOString()} />
               <input type="hidden" name="date" value={date} />
               <input type="hidden" name="time" value={time} />
               {tz !== storeTz && <input type="hidden" name="tz" value={tz} />}
               {prefill.country && <input type="hidden" name="country" value={prefill.country} />}
+              {prefill.bike && <input type="hidden" name="bike" value={prefill.bike} />}
               <Field label="Name" htmlFor="bk_name"><input id="bk_name" name="name" required autoComplete="name" defaultValue={prefill.name} className="input" /></Field>
               <Field label="Email" htmlFor="bk_email"><input id="bk_email" name="email" type="email" autoComplete="email" defaultValue={prefill.email} className="input" required={type.location === "video"} /></Field>
               <Field label="Phone" htmlFor="bk_phone" hint={type.location === "phone" ? "We'll call you on this number." : "Email, phone or both, so we can confirm."}>

@@ -32,6 +32,12 @@ describe("embed snippets", () => {
     expect(s).toContain("Ride &quot;now&quot; &lt;today&gt;</a>");
   });
 
+  it("passes data-bike (and open()'s bike) on to the booking page", () => {
+    const js = embedScript("https://k.example");
+    expect(js).toContain('["name","email","phone","country","bike"]');
+    expect(js).toContain('bike:el.getAttribute("data-bike")');
+  });
+
   it("the script is valid JavaScript and exposes open/close", () => {
     const js = embedScript("https://k.example");
     expect(() => new Function(js)).not.toThrow();

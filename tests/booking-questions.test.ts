@@ -42,6 +42,9 @@ describe("booking form questions", () => {
     expect(text).toContain("<tel:+16045550101|+16045550101>");
     expect(text).toContain("*Why?* Financing");
     expect(text).toContain("*Note:* Call after 9");
+    expect(text).not.toContain("*Bike:*");
+    const withBike = bookingSlackMessage({ kind: "new", store: "Biktrix Calgary", type: "Test ride", when: "Mon 16 Nov, 9:30 am–10:15 am", customer: "Kim", phone: null, email: null, bike: 'Hub Duo · 17" M <24x4>', answers: [], note: "", url: "https://k.example/app/bookings/2" });
+    expect((withBike.blocks![0] as { text: { text: string } }).text.text).toContain('*Bike:* Hub Duo · 17" M &lt;24x4&gt;');
     expect(text).toContain("<https://k.example/app/bookings/1|Open in Kickstand>");
   });
 });

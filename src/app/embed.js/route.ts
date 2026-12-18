@@ -17,9 +17,10 @@ import { baseUrl } from "@/lib/messages";
  * Popup link — any element; clicking it opens the calendar over the page:
  *   <a href="https://<kickstand>/book/vancouver/test-ride" data-biktrix-popup="vancouver" data-type="test-ride">Book a test ride</a>
  *
- * Every form takes data-name / data-email / data-phone to fill in the customer's details, and data-type is
- * optional (without it the store's list of types shows). Scripts can also call
- * window.BiktrixBooking.open("vancouver", "test-ride", { name, email, phone }).
+ * Every form takes data-name / data-email / data-phone to fill in the customer's details, data-bike for the bike
+ * the visitor was looking at (shown to staff on the booking, in Slack and in Klaviyo), and data-type is optional
+ * (without it the store's list of types shows). Scripts can also call
+ * window.BiktrixBooking.open("vancouver", "test-ride", { name, email, phone, bike }).
  */
 export function GET() {
   return new Response(embedScript(baseUrl()), {

@@ -165,6 +165,8 @@ export type BookingSlackPing = {
   customer: string;
   phone: string | null;
   email: string | null;
+  /** The bike the visitor was looking at on the website (embed data-bike). */
+  bike?: string | null;
   answers: { question: string; answer: string }[];
   note: string;
   url: string;
@@ -178,6 +180,7 @@ export function bookingSlackMessage(p: BookingSlackPing): SlackMessage {
     `*${head}: ${e(p.type)}* · ${e(p.store)}`,
     `*When:* ${e(p.when)}${p.previous ? ` _(was ${e(p.previous)})_` : ""}`,
     `*Customer:* ${e(p.customer)}${p.phone ? ` · <tel:${p.phone}|${e(p.phone)}>` : ""}${p.email ? ` · <mailto:${p.email}|${e(p.email)}>` : ""}`,
+    p.bike ? `*Bike:* ${e(p.bike)}` : "",
     ...p.answers.map((a) => `*${e(a.question)}* ${e(a.answer)}`),
     p.note ? `*Note:* ${e(p.note)}` : "",
     `<${p.url}|Open in Kickstand>`,

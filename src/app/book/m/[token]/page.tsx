@@ -98,6 +98,7 @@ export default async function ManageBookingPage({ params, searchParams }: { para
         <p>{formatTime(booking.startsAt, tz)} – {formatTime(booking.endsAt, tz)} <span className="text-sm text-muted">({zoneLabel(tz)})</span></p>
         <p className="mt-2 text-sm">{showroom.name}</p>
         {where && <p className="text-sm text-muted">{where}</p>}
+        {booking.bike && <p className="mt-2 text-sm text-muted">Bike: {booking.bike}</p>}
         {booking.customerNote && <p className="mt-2 text-sm text-muted">Your note: {booking.customerNote}</p>}
         {active && (
           <div className="mt-4 flex flex-wrap gap-2">

@@ -128,6 +128,17 @@ describe("booking a booking type", () => {
     }
   });
 
+  it("a booking from the website keeps the bike the visitor was looking at, for staff and Klaviyo", async () => {
+    const bike = 'Juggernaut Hub Duo Step-Thru 2\n·  17" M | 24x4';
+    const { booking } = await createTypeBooking(db, { showroom: online, type, startsAt: slot("10:00"), details, createdBy: "customer", now: NOW, bike });
+    expect(booking.bike).toBe('Juggernaut Hub Duo Step-Thru 2 · 17" M | 24x4');
+    expect(notifier.sent.at(-1)!.properties).toMatchObject({ bike: 'Juggernaut Hub Duo Step-Thru 2 · 17" M | 24x4' });
+    // No bike (any booking not from the product page): null on the booking, "" for Klaviyo.
+    const other = await createTypeBooking(db, { showroom: online, type, startsAt: slot("11:00"), details, createdBy: "customer", now: NOW, bike: "   " });
+    expect(other.booking.bike).toBeNull();
+    expect(notifier.sent.at(-1)!.properties).toMatchObject({ bike: "" });
+  });
+
   it("a booking from the US site's embed tells Klaviyo the customer is in the United States", async () => {
     const { booking } = await createTypeBooking(db, { showroom: online, type, startsAt: slot("10:00"), details, createdBy: "customer", now: NOW, country: "us" });
     expect(booking.country).toBe("US");

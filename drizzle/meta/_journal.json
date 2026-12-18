@@ -232,6 +232,13 @@
       "when": 1795814834552,
       "tag": "0032_giant_rogue",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797621002449,
+      "tag": "0033_calm_joseph",
+      "breakpoints": true
     }
   ]
 }
