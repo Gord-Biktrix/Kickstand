@@ -337,6 +337,14 @@ export async function listBookings(dbx: DbOrTx, showroomId: string, from: string
     .orderBy(asc(bookings.startsAt));
 }
 
+/** Which store a booking belongs to (its slug), so a link to it can open that store; null when there is no such booking. */
+export async function bookingStoreSlug(dbx: DbOrTx, id: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [row] = await dbx.select({ showroomId: bookings.showroomId }).from(bookings).where(eq(bookings.id, id));
+  if (!row) return null;
+  return (await getShowroomById(dbx, row.showroomId)).slug;
+}
+
 /** One booking in this profile, with its timeline (newest first). */
 export async function getBookingDetail(dbx: DbOrTx, showroomId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
@@ -524,6 +532,17 @@ export async function syncBookingWorkorder(db: Db, args: { showroom: ShowroomCtx
 
 // ---- Google Calendar copy -------------------------------------------------------------------------
 
+/** The calendar event's description: how and who, the bike they were looking at, their answers and note (answersText), and a link back. */
+export function calendarDescription(type: Pick<BookingType, "location">, b: Pick<Booking, "id" | "customerPhone" | "customerEmail" | "bike" | "answers" | "customerNote">): string {
+  return [
+    `${LOCATION_LABEL[type.location as BookingLocation]} · booked in Kickstand`,
+    [b.customerPhone, b.customerEmail].filter(Boolean).join(" · "),
+    b.bike ? `Bike: ${b.bike}` : "",
+    answersText(b),
+    `Open in Kickstand: ${baseUrl()}/app/bookings/${b.id}`,
+  ].filter(Boolean).join("\n");
+}
+
 /**
  * Keep the booking's copy on its profile's Google Calendar in step: created when booked, moved when
  * rescheduled, deleted when cancelled. Off when no Google account is connected (or service account set) or the
@@ -546,12 +565,7 @@ export async function syncBookingCalendar(db: Db, args: { showroom: ShowroomCtx;
     const tz = showroom.timezone;
     const eventId = await writer.upsert(target, b.googleEventId, {
       summary: `${type.name} · ${b.customerName}`,
-      description: [
-        `${LOCATION_LABEL[type.location as BookingLocation]} · booked in Kickstand`,
-        [b.customerPhone, b.customerEmail].filter(Boolean).join(" · "),
-        answersText(b),
-        `Open in Kickstand: ${baseUrl()}/app/bookings/${b.id}`,
-      ].filter(Boolean).join("\n"),
+      description: calendarDescription(type, b),
       location: type.location === "in_person" ? showroom.addressLine : LOCATION_LABEL[type.location as BookingLocation],
       start: b.startsAt,
       end: b.endsAt,

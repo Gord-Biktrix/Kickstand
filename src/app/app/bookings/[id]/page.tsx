@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { readAnswers } from "@/lib/booking-questions";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { ConfirmButton } from "@/components/confirm-button";
 import { BookingStatusControl } from "@/components/booking-status";
@@ -10,10 +10,10 @@ import { BookingCalendar, BookingInfo } from "@/components/booking-calendar";
 import { Badge, Card, Flash, PageHeader } from "@/components/ui";
 import { listStaff, requireUser } from "@/lib/auth";
 import { colorOf, LOCATION_LABEL, type BookingLocation, doneWords } from "@/lib/booking-types";
-import { currentShowroom } from "@/lib/current-showroom";
+import { canSwitchShowroom, currentShowroom } from "@/lib/current-showroom";
 import { sp, type SearchParams } from "@/lib/flash";
 import { formatDateTime, formatLongDate, formatLongDateFromLocal, formatTime } from "@/lib/time";
-import { bookingUrls, getBookingDetail } from "@/lib/type-bookings";
+import { bookingStoreSlug, bookingUrls, getBookingDetail } from "@/lib/type-bookings";
 import { bookingCustomerKey } from "@/lib/customers";
 import { getTypeAvailability } from "@/lib/type-slots";
 import { lightspeedEnabled } from "@/lib/lightspeed";
@@ -53,7 +53,12 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const user = await requireUser("staff");
   const showroom = await currentShowroom(user);
   const detail = await getBookingDetail(db, showroom.id, id);
-  if (!detail) notFound();
+  if (!detail) {
+    // A link from Slack or Google Calendar names the booking, not its store: open that store instead of a 404.
+    const slug = canSwitchShowroom(user) ? await bookingStoreSlug(db, id) : null;
+    if (slug && slug !== showroom.slug) redirect(`/app/switch?showroom=${slug}&next=${encodeURIComponent(`/app/bookings/${id}`)}`);
+    notFound();
+  }
   const { booking: b, type, timeline } = detail;
   const tz = showroom.timezone;
   const now = new Date();

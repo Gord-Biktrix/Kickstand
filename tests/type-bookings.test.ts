@@ -10,7 +10,7 @@ import { SUGGESTED_CALL_QUESTIONS } from "@/lib/booking-questions";
 import type { ShowroomCtx } from "@/lib/showroom";
 import { createShowroom } from "@/lib/showroom-admin";
 import { localToUtc } from "@/lib/time";
-import { BOOKING_METRIC, cancelTypeBooking, cleanDetails, createTypeBooking, getBookingByToken, getBookingDetail, listBookings, rescheduleTypeBooking, resendBookingConfirmation, sendBookingReminders, setBookingOutcome, TypeBookingError } from "@/lib/type-bookings";
+import { BOOKING_METRIC, bookingStoreSlug, calendarDescription, cancelTypeBooking, cleanDetails, createTypeBooking, getBookingByToken, getBookingDetail, listBookings, rescheduleTypeBooking, resendBookingConfirmation, sendBookingReminders, setBookingOutcome, TypeBookingError } from "@/lib/type-bookings";
 import { getTypeAvailability, typeSlots } from "@/lib/type-slots";
 import { addClosedDays, bookingsOnClosedDays, listClosedDays, removeClosedDay } from "@/lib/closed-days";
 import { resetDb, testDb } from "./helpers";
@@ -137,6 +137,23 @@ describe("booking a booking type", () => {
     const other = await createTypeBooking(db, { showroom: online, type, startsAt: slot("11:00"), details, createdBy: "customer", now: NOW, bike: "   " });
     expect(other.booking.bike).toBeNull();
     expect(notifier.sent.at(-1)!.properties).toMatchObject({ bike: "" });
+  });
+
+  it("the Google Calendar copy carries the bike, the answers and note, and a link back", async () => {
+    const { booking } = await createTypeBooking(db, { showroom: online, type, startsAt: slot("10:00"), details, createdBy: "customer", now: NOW, bike: "Biktrix SkyTrike · M | 18\" Frame" });
+    const text = calendarDescription(type, booking);
+    expect(text).toContain('Bike: Biktrix SkyTrike · M | 18" Frame');
+    expect(text).toContain("Note: Interested in the Juggernaut");
+    expect(text).toContain(`/app/bookings/${booking.id}`);
+    const other = await createTypeBooking(db, { showroom: online, type, startsAt: slot("11:00"), details, createdBy: "customer", now: NOW });
+    expect(calendarDescription(type, other.booking)).not.toContain("Bike:");
+  });
+
+  it("knows which store a booking belongs to, so a link to it can open that store", async () => {
+    const { booking } = await createTypeBooking(db, { showroom: online, type, startsAt: slot("10:00"), details, createdBy: "customer", now: NOW });
+    expect(await bookingStoreSlug(db, booking.id)).toBe("online");
+    expect(await bookingStoreSlug(db, "00000000-0000-0000-0000-000000000000")).toBeNull();
+    expect(await bookingStoreSlug(db, "not-a-uuid")).toBeNull();
   });
 
   it("a booking from the US site's embed tells Klaviyo the customer is in the United States", async () => {

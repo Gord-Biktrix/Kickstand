@@ -54,22 +54,24 @@ export async function showroomForLightspeedShop(dbx: DbOrTx, shopID: string | nu
   return all.find((s) => s.settings.lightspeed.shop_id === n) ?? null;
 }
 
+/** Detail pages, which belong to one store, and the list each falls back to. /new forms work in every store. */
+const DETAIL = /^\/app\/(units|orders|customers|bookings|workshop)\/(?!new(?:[/?#]|$))([^/?#]+)/;
+const SECTION_LIST: Record<string, string> = { units: "/app/bikes", orders: "/app/bikes", customers: "/app/search", bookings: "/app", workshop: "/app/workshop" };
+const SECTION_KIND = { units: "unit", orders: "order", customers: "customer", bookings: "booking", workshop: "job" } as const;
+
 /**
- * Where a store switch should land. Detail pages (a bike, an order, a customer) belong to one store,
- * so keeping the path after switching would 404; `recordInTarget` says whether the record also exists
+ * Where a store switch should land. Detail pages (a bike, an order, a customer, a booking, a workshop job) belong to
+ * one store, so keeping the path after switching would 404; `recordInTarget` says whether the record also exists
  * in the store being switched to. When it doesn't, fall back to that section's list page. Anything
  * else (lists, settings, the schedule) is the same page in every store and is kept as-is.
  */
 export function landingAfterSwitch(nextPath: string, recordInTarget: boolean): string {
-  const m = /^\/app\/(units|orders|customers)\/[^/?#]+/.exec(nextPath);
-  if (!m || recordInTarget) return nextPath;
-  return m[1] === "customers" ? "/app/search" : "/app/bikes";
+  const m = DETAIL.exec(nextPath);
+  return !m || recordInTarget ? nextPath : SECTION_LIST[m[1]];
 }
 
 /** The detail record a path points at, if any — used by /app/switch to check it exists in the new store. */
-export function detailTarget(nextPath: string): { kind: "unit" | "order" | "customer"; id: string } | null {
-  const m = /^\/app\/(units|orders|customers)\/([^/?#]+)/.exec(nextPath);
-  if (!m) return null;
-  const kind = m[1] === "units" ? "unit" : m[1] === "orders" ? "order" : "customer";
-  return { kind, id: decodeURIComponent(m[2]) };
+export function detailTarget(nextPath: string): { kind: "unit" | "order" | "customer" | "booking" | "job"; id: string } | null {
+  const m = DETAIL.exec(nextPath);
+  return m ? { kind: SECTION_KIND[m[1] as keyof typeof SECTION_KIND], id: decodeURIComponent(m[2]) } : null;
 }
