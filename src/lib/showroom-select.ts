@@ -7,7 +7,7 @@ import type { StaffUser } from "@/db/schema";
 import { hasRole } from "./roles";
 import { listShowrooms, type ShowroomCtx } from "./showroom";
 
-export const SHOWROOM_COOKIE = "ks_showroom";
+export { SHOWROOM_COOKIE } from "./store-cookie";
 
 export type UserLike = (Pick<StaffUser, "role" | "showroomId"> & Partial<Pick<StaffUser, "extraShowroomIds">>) | null;
 

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   if (!target) return NextResponse.redirect(new URL("/app?error=" + encodeURIComponent("Unknown showroom."), url));
   const landing = landingAfterSwitch(safeNext, await recordInStore(safeNext, target));
   const res = NextResponse.redirect(new URL(landing, url));
-  res.cookies.set(SHOWROOM_COOKIE, target.slug, { path: "/app", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 365 });
+  res.cookies.set(SHOWROOM_COOKIE, target.slug, { path: "/app", httpOnly: false, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 365 });
   return res;
 }
 
