@@ -7,7 +7,8 @@ import { sp, type SearchParams } from "@/lib/flash";
 import { googleEnabled } from "@/lib/google-auth";
 import { mailerKind } from "@/lib/mailer";
 import { listShowrooms } from "@/lib/showroom";
-import { clearStaffPasswordAction, deleteStaffAction, inviteStaffAction, removeStaffPhotoAction, setStaffActiveAction, setStaffPhotoAction, updateStaffAction } from "../../actions";
+import { mayViewAs } from "@/lib/view-as";
+import { clearStaffPasswordAction, deleteStaffAction, inviteStaffAction, removeStaffPhotoAction, setStaffActiveAction, setStaffPhotoAction, updateStaffAction, viewAsAction } from "../../actions";
 import { PhotoUpload } from "@/components/photo-upload";
 import { Avatar } from "@/components/avatar";
 import { photoUrls } from "@/lib/staff-photos";
@@ -115,6 +116,9 @@ export default async function StaffSettingsPage({ searchParams }: { searchParams
                       </td>
                       <td className="text-right">
                         <div className="flex flex-wrap justify-end gap-1">
+                          {mayViewAs(user, s) && (
+                            <form action={viewAsAction.bind(null, s.id)}><button type="submit" className="btn btn-sm" title={`See Kickstand as ${s.name} does (look only)`}>View as</button></form>
+                          )}
                           {s.active && (
                             <form action={inviteStaffAction}>
                               <input type="hidden" name="email" value={s.email} /><input type="hidden" name="name" value={s.name} /><input type="hidden" name="role" value={s.role} /><input type="hidden" name="showroom_id" value={s.showroomId ?? ""} />

@@ -1,33 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { headerIsStale } from "@/lib/store-cookie";
 
 /**
  * Header store picker. A plain GET form to /app/switch (a route handler that sets the cookie and
  * redirects), submitted on change — a full navigation on purpose, so every server component re-reads
- * the cookie. The store can also change in another tab; the header then redraws on the next page change or when
- * this tab is looked at again, so it never names a different store than the page below it.
+ * the cookie. A store changed in another tab is picked up by HeaderSync.
  */
 export function ShowroomSwitcher({ current, options, manageHref, onDark = false }: { current: string; options: { slug: string; name: string }[]; manageHref?: string; onDark?: boolean }) {
   const pathname = usePathname() || "/app";
   const router = useRouter();
-  const slugs = options.map((o) => o.slug).join(" ");
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState === "visible" && headerIsStale(current, slugs.split(" "), document.cookie)) router.refresh();
-    };
-    check();
-    window.addEventListener("focus", check);
-    window.addEventListener("pageshow", check); // Back can restore a page from before the switch
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.removeEventListener("focus", check);
-      window.removeEventListener("pageshow", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [pathname, current, slugs, router]);
   return (
     <form action="/app/switch" method="get" className="flex items-center">
       <input type="hidden" name="next" value={pathname} />

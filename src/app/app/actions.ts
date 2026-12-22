@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { appointments, capacityOverrides, capacityRules, findings as findingsTable, lsEmployees, lsWorkorders, lsWorkorderStatuses, orders, staffSessions, staffUsers, units, type BookingType } from "@/db/schema";
-import { assignableRoles, canManage, clearPassword, deleteStaff, hasRole, inviteStaff, isRole, requireActor, roleLabel, SESSION_COOKIE, setPassword, setStaffActive, signOut, updateStaff } from "@/lib/auth";
+import { assignableRoles, canManage, clearPassword, deleteStaff, getSession, hasRole, inviteStaff, isRole, requireActor, roleLabel, SESSION_COOKIE, setPassword, setStaffActive, signOut, updateStaff } from "@/lib/auth";
 import { BOOKING_ERROR_TEXT, BookingError, bookGroup, cancelBooking, recordNoShow, rescheduleBooking } from "@/lib/booking";
 import { validateImport } from "@/lib/csv";
 import { logEvent } from "@/lib/events";
@@ -22,12 +22,14 @@ import { getCapacityConfig, patchShowroomSettings } from "@/lib/showroom";
 import { formatDateTime, formatLongDateFromLocal, localToUtc, normalizeTime, toLocalDate } from "@/lib/time";
 import { hashToken } from "@/lib/tokens";
 import { attachUnit, bookableCompanions, bookableSiblings, linkOrdersForPickup, mergeIntoVisit, splitFromVisit, unlinkOrderPickup, collectParts, completeHandover, createOrder, deleteUnit, detachUnit, futureVisitFor, grantExtension, inviteAllReceived, inviteOrders, inviteUnit, inviteUnits, joinVisit, markReady, receiveUnit, resendInvite, retagUnit, startBuild, unreceiveUnit, waiveStorage } from "@/lib/units";
-import { currentShowroom } from "@/lib/current-showroom";
+import { currentShowroom, SHOWROOM_COOKIE } from "@/lib/current-showroom";
+import { mayViewAs, VIEW_AS_COOKIE, VIEW_AS_SECONDS } from "@/lib/view-as";
 import { createShowroom, importShowroomsFromLightspeed, isProfileKind, setLightspeedLink, updateShowroomDetails } from "@/lib/showroom-admin";
 import { cancelTypeBooking, createTypeBooking, getBookingDetail, rescheduleTypeBooking, resendBookingConfirmation, setBookingOutcome, syncBookingWorkorder } from "@/lib/type-bookings";
 import { createBookingType, getBookingType, hoursFromForm, NEW_TYPE_DEFAULTS, setBookingTypeActive, setStoreHours, directoryStoreIds, syncDirectoryCopies, updateBookingType, updatePickupType, validateBookingType, type BookingTypeInput, listBookingTypes, isTicketType } from "@/lib/booking-types";
 import { LightspeedClient, lightspeedEnabled } from "@/lib/lightspeed";
 import { googleEnabled } from "@/lib/google-auth";
+import { logger } from "@/lib/logger";
 import { mailerKind } from "@/lib/mailer";
 import { syncSpecialOrders } from "@/lib/special-orders";
 import { deleteView, saveView, syncWorkorders } from "@/lib/workorders";
@@ -457,6 +459,32 @@ export async function deleteStaffAction(id: string) {
     await deleteStaff(id);
     return "Account deleted.";
   });
+}
+
+/** Super admin: see Kickstand as this person does (look only, see lib/view-as.ts). Starts at their home store. */
+export async function viewAsAction(id: string) {
+  let error: string | undefined;
+  try {
+    const user = await requireActor("owner", { anyStore: true });
+    const [target] = await db.select().from(staffUsers).where(eq(staffUsers.id, id));
+    if (!target || !mayViewAs(user, target)) throw new Error("You can't view as that account.");
+    const jar = await cookies();
+    jar.set(VIEW_AS_COOKIE, target.id, { path: "/", httpOnly: false, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: VIEW_AS_SECONDS });
+    jar.delete({ name: SHOWROOM_COOKIE, path: "/app" });
+    logger.info({ by: user.id, as: target.id }, "view as started");
+  } catch (err) {
+    error = errorMessage(err);
+  }
+  redirect(error ? withFlash("/app/settings/staff", { error }) : "/app");
+}
+
+export async function stopViewingAsAction() {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const jar = await cookies();
+  jar.delete(VIEW_AS_COOKIE);
+  jar.delete({ name: SHOWROOM_COOKIE, path: "/app" });
+  redirect(hasRole(session.real.role, "manager") ? "/app/settings/staff" : "/app");
 }
 
 /** A staff photo for booking pages: your own, or (manager and up) anyone you can see in Settings › Staff. */

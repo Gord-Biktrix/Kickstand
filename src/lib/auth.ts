@@ -11,6 +11,7 @@ import { hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { listShowrooms } from "./showroom";
 import { pickShowroom, readOnlyReason, SHOWROOM_COOKIE } from "./showroom-select";
 import { generateToken, hashToken } from "./tokens";
+import { mayViewAs, VIEW_AS_COOKIE, viewAsRefusal } from "./view-as";
 
 export const SESSION_COOKIE = "pickup_session";
 /** Set when someone clicks "Not now" on the set-a-password banner; hides it for 90 days. */
@@ -137,7 +138,13 @@ export function sessionCookieOptions() {
   };
 }
 
-export async function getCurrentUser(): Promise<StaffUser | null> {
+/**
+ * Who is signed in (`real`) and who the app is shown as (`user`). They differ only while the super admin uses
+ * "View as" (lib/view-as.ts), which is look only.
+ */
+export type Session = { real: StaffUser; user: StaffUser; viewingAs: boolean };
+
+export async function getSession(): Promise<Session | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -153,7 +160,19 @@ export async function getCurrentUser(): Promise<StaffUser | null> {
       ),
     )
     .limit(1);
-  return row?.user ?? null;
+  const real = row?.user;
+  if (!real) return null;
+  const targetId = jar.get(VIEW_AS_COOKIE)?.value;
+  if (targetId && real.role === "owner" && /^[0-9a-f-]{36}$/i.test(targetId)) {
+    const [target] = await db.select().from(staffUsers).where(eq(staffUsers.id, targetId)).limit(1);
+    if (target && mayViewAs(real, target)) return { real, user: target, viewingAs: true };
+  }
+  return { real, user: real, viewingAs: false };
+}
+
+/** The person the app is shown as. To let them change something, use requireActor, which refuses during "View as". */
+export async function getCurrentUser(): Promise<StaffUser | null> {
+  return (await getSession())?.user ?? null;
 }
 
 /** For pages: redirect to login when signed out, to /app when the role is too low. */
@@ -170,8 +189,9 @@ export async function requireUser(min: Role = "staff"): Promise<StaffUser> {
  * sign-out); everything else must be done from the actor's own store — another store is view-only.
  */
 export async function requireActor(min: Role = "staff", opts: { anyStore?: boolean } = {}): Promise<StaffUser> {
-  const user = await getCurrentUser();
-  if (!user) throw new AuthorizationError("Sign in required");
+  const session = await getSession();
+  if (!session) throw new AuthorizationError("Sign in required");
+  const { user } = session;
   if (!hasRole(user.role, min)) throw new AuthorizationError(`Requires ${min} role`);
   if (!opts.anyStore && !hasRole(user.role, "admin") && user.showroomId) {
     const jar = await cookies();
@@ -180,6 +200,8 @@ export async function requireActor(min: Role = "staff", opts: { anyStore?: boole
     const reason = readOnlyReason(user, current, all.find((s) => s.id === user.showroomId) ?? null);
     if (reason) throw new AuthorizationError(reason);
   }
+  // Last, so the super admin first gets the same refusal the other person would.
+  if (session.viewingAs) throw new AuthorizationError(viewAsRefusal(user.name));
   return user;
 }
 
@@ -190,6 +212,7 @@ export async function signOut(): Promise<void> {
     await db.delete(staffSessions).where(eq(staffSessions.tokenHash, hashToken(token)));
   }
   jar.delete(SESSION_COOKIE);
+  jar.delete(VIEW_AS_COOKIE);
 }
 
 export type StaffInvite = { email: string; name: string; role: Role; showroomId: string | null };

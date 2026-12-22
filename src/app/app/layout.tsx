@@ -2,19 +2,21 @@ import { Suspense } from "react";
 import { VERSION } from "@/lib/version";
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { NavLinks } from "@/components/nav-links";
 import { SectionTabs } from "@/components/section-tabs";
 import { PendingIndicator } from "@/components/pending-indicator";
 import { KickstandLogo } from "@/components/logo";
+import { HeaderSync } from "@/components/header-sync";
 import { ShowroomSwitcher } from "@/components/showroom-switcher";
 import { db } from "@/db/client";
 import { canSwitchShowroom, currentShowroom, readOnlyReason } from "@/lib/current-showroom";
 import { listShowrooms } from "@/lib/showroom";
-import { hasRole, PASSWORD_NUDGE_COOKIE, requireUser, roleLabel } from "@/lib/auth";
+import { getSession, hasRole, PASSWORD_NUDGE_COOKIE, roleLabel } from "@/lib/auth";
 import { HeaderMenu } from "@/components/header-menu";
 import { colorOf, ensureDefaultBookingTypes, isTicketType, listBookingTypes, typeNotEnded, LOCATION_LABEL, type BookingLocation } from "@/lib/booking-types";
 import { toLocalDate } from "@/lib/time";
-import { signOutAction } from "./actions";
+import { signOutAction, stopViewingAsAction } from "./actions";
 
 // Three places, one question each (redesign 2026-11): who's coming in (Schedule), what's on the bench (Workshop),
 // who is this (Customers). Everything else sits under "+ New" or the user menu. The older pages live inside
@@ -29,7 +31,9 @@ const NAV = [
 export const metadata = { title: { default: "Kickstand", template: "%s · Kickstand" } };
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser("staff");
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const { user, viewingAs } = session;
   const [showroom, all] = await Promise.all([currentShowroom(user), listShowrooms(db)]);
   // Everyone can look at any store; admins also get "Add/Manage stores…" so the pill is never a dead end.
   const switchable = canSwitchShowroom(user) && (all.length > 1 || hasRole(user.role, "admin"));
@@ -43,10 +47,19 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const ticketTypes = showroom.kind === "online" ? [] : active.filter(isTicketType);
   const visitTypes = active.filter((t) => !ticketTypes.includes(t));
   const manager = hasRole(user.role, "manager");
-  const nudgePassword = !user.passwordHash && !(await cookies()).get(PASSWORD_NUDGE_COOKIE);
+  const nudgePassword = !viewingAs && !user.passwordHash && !(await cookies()).get(PASSWORD_NUDGE_COOKIE);
   return (
     <div className="flex flex-1 flex-col">
       <Suspense fallback={null}><PendingIndicator /></Suspense>
+      <HeaderSync store={showroom.slug} stores={all.map((s) => s.slug)} viewingAs={viewingAs ? user.id : ""} />
+      {viewingAs && (
+        <div role="status" className="sticky top-0 z-40 bg-action text-foreground">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm">
+            <span><strong>Viewing as {user.name}</strong> ({roleLabel(user.role)} · {all.find((s) => s.id === user.showroomId)?.name ?? "All stores"}). Look only: nothing you press is saved.</span>
+            <form action={stopViewingAsAction} className="ml-auto"><button type="submit" className="btn btn-sm">Stop viewing</button></form>
+          </div>
+        </div>
+      )}
       <header className="bg-chrome text-white">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
           <Link href="/app" aria-label="Kickstand home" className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"><KickstandLogo size={24} onDark /></Link>
