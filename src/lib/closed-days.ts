@@ -1,7 +1,7 @@
 /**
  * Closed days (Settings › Availability): dates a store takes no bookings at all, such as stat holidays. Stored
  * as a date override with no capacity, the same row "Closed" makes in Settings › Capacity, so a closed day stops
- * bike pickups and every booking type alike (type-slots.ts › closedDates).
+ * bike pickups and every booking type alike (type-slots.ts › dateOverrides).
  */
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";

@@ -15,6 +15,8 @@ import { addLocalDays, dateRange, localToUtc, minutesToTime, timeToMinutes, toLo
 export type TypeSlot = { time: string; startsAt: Date; endsAt: Date; remaining: number };
 export type TypeDay = { date: LocalDate; slots: TypeSlot[] };
 export type Busy = { startsAt: Date; endsAt: Date };
+/** A date's opening window; a null end leaves that side to the weekly hours. */
+export type DayWindow = { start: string | null; end: string | null };
 
 export type SlotType = Pick<BookingType, "durationMin" | "bufferMin" | "slotStepMin" | "noticeMin" | "horizonDays"> & { hours: WeeklyHours; dateFrom?: string | null; dateTo?: string | null };
 
@@ -33,6 +35,8 @@ export function typeSlots(args: {
   to?: LocalDate;
   /** Dates the store is closed (Settings › Availability › Closed days): nothing is offered on them. */
   closed?: ReadonlySet<LocalDate>;
+  /** Dates with shorter opening hours (Settings › Capacity › date override with a window): only times inside it are offered. */
+  windows?: ReadonlyMap<LocalDate, DayWindow>;
 }): TypeDay[] {
   const { type, tz, now, capacity } = args;
   const today = toLocalDate(now, tz);
@@ -48,10 +52,13 @@ export function typeSlots(args: {
   for (const date of dateRange(from, to)) {
     if (args.closed?.has(date)) continue;
     const ranges = type.hours[String(weekdayOf(date))] ?? [];
+    const win = args.windows?.get(date);
+    const winStart = win?.start ? timeToMinutes(win.start) : 0;
+    const winEnd = win?.end ? timeToMinutes(win.end) : 24 * 60;
     const slots: TypeSlot[] = [];
     for (const [open, close] of ranges) {
-      const end = timeToMinutes(close);
-      for (let m = timeToMinutes(open); m + type.durationMin <= end; m += type.slotStepMin) {
+      const end = Math.min(timeToMinutes(close), winEnd);
+      for (let m = Math.max(timeToMinutes(open), winStart); m + type.durationMin <= end; m += type.slotStepMin) {
         const time = minutesToTime(m);
         const startsAt = localToUtc(date, time, tz);
         if (startsAt.getTime() < earliest) continue;
@@ -111,23 +118,27 @@ export async function getTypeAvailability(
   const today = toLocalDate(now, tz);
   const lastDay = lastBookableDate(args.type, today);
   const horizonEnd = localToUtc(addLocalDays(lastDay, 1), "00:00", tz);
-  const [capacity, busy, closed] = await Promise.all([
+  const [capacity, busy, { closed, windows }] = await Promise.all([
     typeCapacity(dbx, args.showroom, args.type),
     busyFor(dbx, args.type.id, now, horizonEnd, args.exceptBookingId),
-    closedDates(dbx, args.showroom.id, today, addLocalDays(lastDay, 1)),
+    dateOverrides(dbx, args.showroom.id, today, addLocalDays(lastDay, 1)),
   ]);
   const hours = effectiveHours(args.type, args.showroom.bookingHours as WeeklyHours);
-  return typeSlots({ type: { ...args.type, hours }, tz, now, capacity, busy, from: args.from, to: args.to, closed });
+  return typeSlots({ type: { ...args.type, hours }, tz, now, capacity, busy, from: args.from, to: args.to, closed, windows });
 }
 
 /**
- * The store's closed dates in a range. A closed day is a date override with no pickup capacity (Settings ›
- * Availability › Closed days, or "Closed" in Settings › Capacity): it closes booking types as well as pickups.
+ * The store's date overrides in a range, as booking types see them. No pickup capacity (Settings › Availability ›
+ * Closed days, or "Closed" in Settings › Capacity) closes the date for booking types as well as pickups; an open
+ * override with a window (e.g. 12:00–16:00 on Christmas Eve) keeps them inside it.
  */
-export async function closedDates(dbx: DbOrTx, showroomId: string, from: LocalDate, to: LocalDate): Promise<Set<LocalDate>> {
+export async function dateOverrides(dbx: DbOrTx, showroomId: string, from: LocalDate, to: LocalDate): Promise<{ closed: Set<LocalDate>; windows: Map<LocalDate, DayWindow> }> {
   const rows = await dbx
-    .select({ onDate: capacityOverrides.onDate })
+    .select({ onDate: capacityOverrides.onDate, capacity: capacityOverrides.capacity, start: capacityOverrides.windowStart, end: capacityOverrides.windowEnd })
     .from(capacityOverrides)
-    .where(and(eq(capacityOverrides.showroomId, showroomId), eq(capacityOverrides.capacity, 0), gte(capacityOverrides.onDate, from), lte(capacityOverrides.onDate, to)));
-  return new Set(rows.map((r) => r.onDate));
+    .where(and(eq(capacityOverrides.showroomId, showroomId), gte(capacityOverrides.onDate, from), lte(capacityOverrides.onDate, to)));
+  return {
+    closed: new Set(rows.filter((r) => r.capacity === 0).map((r) => r.onDate)),
+    windows: new Map(rows.filter((r) => r.capacity > 0 && (r.start || r.end)).map((r) => [r.onDate, { start: r.start, end: r.end }])),
+  };
 }

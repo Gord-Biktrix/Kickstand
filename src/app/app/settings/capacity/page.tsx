@@ -65,6 +65,7 @@ export default async function CapacityPage({ searchParams }: { searchParams: Pro
 
         <div className="space-y-6">
           <Card title="Add or change a date override">
+            <p className="mb-3 text-sm text-muted">A window here also limits test rides, service and other bookings that day, e.g. 12:00–16:00 on Christmas Eve.</p>
             <form action={upsertOverrideAction} className="grid gap-3 sm:grid-cols-2">
               <Field label="Date" htmlFor="on_date"><input id="on_date" name="on_date" type="date" required min={today} className="input" /></Field>
               <Field label="X (pickups)" htmlFor="capacity"><input id="capacity" name="capacity" type="number" min={0} max={50} defaultValue={0} className="input" /></Field>

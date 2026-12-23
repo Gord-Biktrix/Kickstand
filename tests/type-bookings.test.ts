@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { bookings, events, type BookingType } from "@/db/schema";
+import { bookings, capacityOverrides, events, type BookingType } from "@/db/schema";
 import { createBookingType, validateBookingType, WEEKDAY_8_TO_4, type BookingTypeInput } from "@/lib/booking-types";
 import { MemoryNotifier, setNotifier } from "@/lib/notifier";
 import { MemorySlack, MemorySlackBot, setSlackBot, setSlackPoster } from "@/lib/slack";
@@ -36,6 +36,18 @@ describe("typeSlots", () => {
     const days = typeSlots({ type: call, tz: TZ, now: NOW, capacity: 1, busy: [], closed: new Set(["2026-11-17"]) });
     expect(days.map((d) => d.date)).not.toContain("2026-11-17");
     expect(days.map((d) => d.date)).toContain("2026-11-18");
+  });
+
+  it("keeps a short day's times inside its window", () => {
+    const on = (start: string | null, end: string | null) =>
+      typeSlots({ type: { ...call, durationMin: 45 }, tz: TZ, now: NOW, capacity: 1, busy: [], from: "2026-11-17", to: "2026-11-18", windows: new Map([["2026-11-17", { start, end }]]) });
+    const short = on("12:00:00", "16:00:00");
+    // The last 45-minute ride starts at 15:00; 15:30 would run past 16:00.
+    expect(short[0].slots.map((s) => s.time)).toEqual(["12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00"]);
+    expect(short[1].slots[0].time).toBe("08:00");
+    // A window never opens the type earlier or later than its own hours, and one side can be left out.
+    expect(on("06:00", "20:00")[0].slots.map((s) => s.time)).toEqual(short[1].slots.map((s) => s.time));
+    expect(on(null, "10:00")[0].slots.map((s) => s.time)).toEqual(["08:00", "08:30", "09:00"]);
   });
 
   it("counts overlapping bookings, buffer included, against capacity", () => {
@@ -178,6 +190,13 @@ describe("booking a booking type", () => {
     expect((await bookingsOnClosedDays(db, online.id, ["2026-11-17"])).map((b) => b.id)).toEqual([booking.id]);
     await removeClosedDay(db, online.id, list[0].id);
     expect((await getTypeAvailability(db, { showroom: online, type, now: NOW })).map((d) => d.date)).toContain("2026-11-17");
+  });
+
+  it("a short day in Settings › Capacity limits the type and refuses a booking outside it", async () => {
+    await db.insert(capacityOverrides).values({ showroomId: online.id, onDate: "2026-11-17", capacity: 3, windowStart: "12:00", windowEnd: "14:00", note: "Short day" });
+    const days = await getTypeAvailability(db, { showroom: online, type, now: NOW, from: "2026-11-17", to: "2026-11-17" });
+    expect(days[0].slots.map((s) => s.time)).toEqual(["12:00", "12:30", "13:00", "13:30"]);
+    await expect(createTypeBooking(db, { showroom: online, type, startsAt: slot("10:00"), details, createdBy: "customer", now: NOW })).rejects.toThrow(TypeBookingError);
   });
 
   it("checks the customer's details", () => {
